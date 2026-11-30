@@ -76,44 +76,49 @@ function drawRecent(){
 function setStatus(t,bad=false){$('#status').textContent=t;$('#status').style.color=bad?'#c25555':'var(--mute)'}
 function enc(t){return btoa(unescape(encodeURIComponent(t)))}
 function dec(t){return decodeURIComponent(escape(atob(t.replace(/\s/g,''))))}
-async function syncToGitHub(s){
+async function syncToGitHub(expense){
  let cfg={};try{cfg=JSON.parse(localStorage.getItem(SYNC)||'{}')}catch(e){}
- if(!cfg.token||!cfg.owner||!cfg.repo)return 'Сохранено на этом устройстве';
+ if(!cfg.token||!cfg.owner||!cfg.repo)return {ok:false,message:'Расход сохранён только на устройстве: сначала подключи GitHub в основном Трекере'};
  const branch=cfg.branch||'main',path=(cfg.path||'data.json').split('/').map(encodeURIComponent).join('/');
  const base=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`;
  const headers={Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json'};
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),16000);
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
+ const enc=t=>btoa(unescape(encodeURIComponent(t)));
+ const dec=t=>decodeURIComponent(escape(atob(t.replace(/\\s/g,''))));
  try{
+  const local=getData();
+  if(local&&(local.ts||0)>(cfg.ts||0))return {ok:false,message:'Есть несинхронизированные изменения в основном Трекере. Открой его, дождись синхронизации и повтори добавление.'};
   const get=await fetch(base+'?ref='+encodeURIComponent(branch)+'&_='+Date.now(),{cache:'no-store',headers,signal:ctl.signal});
-  let sha=null;
-  if(get.status===404){if(cfg.sha)return 'Локально сохранено · файл GitHub не найден, открой основной Трекер для синхронизации'}
-  else if(!get.ok)throw new Error('GitHub '+get.status);
-  else{
-   const remote=await get.json();sha=remote.sha;
-   if(cfg.sha&&sha!==cfg.sha)return 'Локально сохранено · обнаружено изменение на GitHub, синхронизируй через основной Трекер';
-   if(!cfg.sha)return 'Локально сохранено · открой основной Трекер для первой синхронизации';
-  }
-  const body={message:'quick expense '+new Date().toISOString().slice(0,16),content:enc(JSON.stringify(s)),branch};
-  if(sha)body.sha=sha;
+  if(!get.ok)throw new Error(get.status===404?'Файл data.json не найден':`GitHub ${get.status}`);
+  const remote=await get.json();
+  if(!remote.content||remote.encoding==='none')throw new Error('Не удалось прочитать data.json');
+  const data=JSON.parse(dec(remote.content));
+  if(!data||!Array.isArray(data.exp))throw new Error('В data.json нет ожидаемого списка расходов');
+  data.exp.push(expense);data.ts=Date.now();
+  const body={message:'quick expense '+new Date().toISOString().slice(0,16),content:enc(JSON.stringify(data)),branch,sha:remote.sha};
   const put=await fetch(base,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
-  if(!put.ok)throw new Error('GitHub '+put.status);
-  const out=await put.json();cfg.sha=out.content.sha;cfg.ts=s.ts||Date.now();localStorage.setItem(SYNC,JSON.stringify(cfg));
-  return 'Сохранено и синхронизировано';
- }catch(e){return 'Сохранено на устройстве · синхронизация не выполнена'}
+  if(!put.ok)throw new Error(put.status===409||put.status===422?'Файл изменился одновременно. Повтори попытку':'GitHub '+put.status);
+  const out=await put.json();cfg.sha=out.content.sha;cfg.ts=data.ts;localStorage.setItem(SYNC,JSON.stringify(cfg));localStorage.setItem(KEY,JSON.stringify(data));
+  return {ok:true,message:'Расход сохранён в goal-data/data.json'};
+ }catch(e){return {ok:false,message:e.name==='AbortError'?'GitHub не ответил за 20 секунд':(e.message||'Не удалось синхронизировать')}}
  finally{clearTimeout(timer)}
 }
 $('#cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selected=b.dataset.cat;drawCats()});
 $('#save').addEventListener('click',async()=>{
  const amount=num($('#amount').value);if(amount<=0){setStatus('Введи сумму больше нуля',true);$('#amount').focus();return}
- const s=getData();if(!s){setStatus('Не найдены данные Трекера. Сначала открой основной сайт на этом устройстве.',true);return}
- const d=today();s.exp.push({d,c:selected,n:$('#comment').value.trim(),a:amount});(s.habits||[]).forEach(h=>{if(!h.ar&&h.lk==='exp'){h.d=h.d||{};h.d[d]=h.t==='n'?(+h.d[d]||0)+1:1}});s.ts=Date.now();
- try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){setStatus('Не удалось сохранить данные',true);return}
- $('#amount').value='';$('#comment').value='';$('#amount').focus();drawRecent();$('#dayLabel').textContent='Расход добавлен · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
- $('#save').disabled=true;$('#save').textContent='Сохраняю…';const msg=await syncToGitHub(s);$('#save').disabled=false;$('#save').textContent='Сохранить расход';setStatus(msg);
+ const s=getData();if(!s){setStatus('Не найдены локальные данные Трекера. Сначала открой основной сайт на этом устройстве.',true);return}
+ const expense={d:today(),c:selected,n:$('#comment').value.trim(),a:amount};
+ $('#save').disabled=true;$('#save').textContent='Сохраняю…';setStatus('Отправляю расход в GitHub…');
+ const result=await syncToGitHub(expense);
+ $('#save').disabled=false;$('#save').textContent='Сохранить расход';
+ if(!result.ok){setStatus(result.message,true);return}
+ $('#amount').value='';$('#comment').value='';$('#amount').focus();drawRecent();
+ $('#dayLabel').textContent='Расход добавлен · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+ setStatus(result.message);
 });
 $('#amount').addEventListener('keydown',e=>{if(e.key==='Enter')$('#save').click()});
 drawCats();drawRecent();
-if(!getData())setStatus('Сначала открой основной Трекер на этом устройстве',true);
+if(!getData())setStatus('Сначала открой основной Трекер на этом устройстве',true);else{let c={};try{c=JSON.parse(localStorage.getItem(SYNC)||'{}')}catch(e){}if(!c.token)setStatus('Подключи GitHub в основном Трекере, чтобы сохранять расходы в облако',true);}
 })();
 </script>
 </body></html>
