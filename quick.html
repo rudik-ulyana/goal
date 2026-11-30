@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Быстрая трата">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#FFFFFF">
+<title>Быстрая трата · Tracker</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--card:#fff;--in:#f4f4f4;--line:#eaeaea;--ink:#171717;--mute:#858585;--dim:#a5a5a5;--acc:#a9d92d;--hov:#f4f4f4}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111;--card:#1c1c1c;--in:#242424;--line:#303030;--ink:#f5f5f5;--mute:#929292;--dim:#686868;--acc:#b6e635;--hov:#242424}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:calc(18px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}.brand{font-size:17px;font-weight:650;letter-spacing:-.3px}.back{color:var(--mute);text-decoration:none;font-size:13px}
+h1{font-size:27px;line-height:1.15;letter-spacing:-.8px;font-weight:650;margin:0 0 7px}.sub{color:var(--mute);font-size:13px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px;margin-bottom:14px}
+label{display:block;color:var(--mute);font-size:12px;margin-bottom:8px}
+.amount{display:flex;align-items:center;gap:8px}.amount input{font-size:35px;font-weight:600;letter-spacing:-1px;border:0;outline:0;background:transparent;color:var(--ink);width:100%;min-width:0;padding:0}.amount span{font-size:24px;color:var(--dim)}
+input::placeholder{color:var(--dim)}input[type=number]{appearance:textfield}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cat{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 10px;text-align:left;font:inherit;font-size:13px;min-height:48px;display:flex;align-items:center;gap:9px}
+.cat i{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}.cat.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--card))}
+.note{width:100%;border:1px solid var(--line);background:var(--in);color:var(--ink);border-radius:11px;padding:12px;font:inherit;outline:0}
+.save{width:100%;border:0;border-radius:13px;background:var(--acc);color:#171717;font:inherit;font-weight:650;padding:15px;margin-top:14px;min-height:52px}
+.status{min-height:18px;text-align:center;color:var(--mute);font-size:12px;margin:10px 0 0}
+.todayhead{font-size:12px;color:var(--mute);margin:18px 2px 8px}.recent{display:grid;gap:0}.item{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:13px}.item:last-child{border:0}.item small{display:block;color:var(--mute);font-size:11px}.price{white-space:nowrap;font-weight:600}
+@media(min-width:420px){body{padding-left:22px;padding-right:22px}.cats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script>
+try{const t=localStorage.getItem('uo-theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light'}catch(e){}
+</script>
+</head>
+<body>
+<main>
+ <div class="top"><div class="brand">Tracker</div><a class="back" href="./index.html">← К Трекеру</a></div>
+ <h1>Быстрая трата</h1>
+ <div class="sub" id="dayLabel">Добавь расход за сегодня</div>
+ <section class="card">
+  <label for="amount">Сумма расхода</label>
+  <div class="amount"><input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0" autocomplete="off"><span>₽</span></div>
+ </section>
+ <section class="card">
+  <label>Категория</label>
+  <div class="cats" id="cats"></div>
+ </section>
+ <section class="card">
+  <label for="comment">Комментарий · необязательно</label>
+  <input class="note" id="comment" type="text" maxlength="100" placeholder="Например, обед">
+  <button class="save" id="save">Сохранить расход</button>
+  <div class="status" id="status" aria-live="polite"></div>
+ </section>
+ <div class="todayhead">Последние расходы сегодня</div>
+ <section class="card recent" id="recent"></section>
+</main>
+<script>
+(()=>{
+const KEY='lc-data',SYNC='lc-sync';
+const categories=['Продукты','Кафе и рестораны','Покупки','Развлечения','Здоровье','Спорт','Транспорт','Жилищные расходы','Подписки','Переводы','Другое'];
+const colors=['#858585','#929292','#b0b0b0','#686868','#a5a5a5','#6e6e6e','#5a5a5a','#858585','#bdbdbd','#777777','#999999'];
+const $=s=>document.querySelector(s);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0;
+const rub=n=>Math.round(n).toLocaleString('ru-RU')+' ₽';
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let selected='Продукты';
+function getData(){let s;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}if(!s||!Array.isArray(s.exp))return null;return s}
+function drawCats(){
+ $('#cats').innerHTML=categories.map((c,i)=>`<button type="button" class="cat ${c===selected?'on':''}" data-cat="${safe(c)}"><i style="background:${colors[i]}"></i>${safe(c)}</button>`).join('');
+}
+function drawRecent(){
+ const s=getData(),list=(s?.exp||[]).filter(x=>x.d===today()).slice().reverse().slice(0,5);
+ $('#recent').innerHTML=list.length?list.map(x=>`<div class="item"><span>${safe(x.c||'Другое')}<small>${safe(x.n||'Без комментария')}</small></span><span class="price">−${rub(+x.a||0)}</span></div>`).join(''):'<div class="status">Сегодня расходов пока нет</div>';
+}
+function setStatus(t,bad=false){$('#status').textContent=t;$('#status').style.color=bad?'#c25555':'var(--mute)'}
+function enc(t){return btoa(unescape(encodeURIComponent(t)))}
+function dec(t){return decodeURIComponent(escape(atob(t.replace(/\s/g,''))))}
+async function syncToGitHub(s){
+ let cfg={};try{cfg=JSON.parse(localStorage.getItem(SYNC)||'{}')}catch(e){}
+ if(!cfg.token||!cfg.owner||!cfg.repo)return 'Сохранено на этом устройстве';
+ const branch=cfg.branch||'main',path=(cfg.path||'data.json').split('/').map(encodeURIComponent).join('/');
+ const base=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`;
+ const headers={Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json'};
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),16000);
+ try{
+  const get=await fetch(base+'?ref='+encodeURIComponent(branch)+'&_='+Date.now(),{cache:'no-store',headers,signal:ctl.signal});
+  let sha=null;
+  if(get.status===404){if(cfg.sha)return 'Локально сохранено · файл GitHub не найден, открой основной Трекер для синхронизации'}
+  else if(!get.ok)throw new Error('GitHub '+get.status);
+  else{
+   const remote=await get.json();sha=remote.sha;
+   if(cfg.sha&&sha!==cfg.sha)return 'Локально сохранено · обнаружено изменение на GitHub, синхронизируй через основной Трекер';
+   if(!cfg.sha)return 'Локально сохранено · открой основной Трекер для первой синхронизации';
+  }
+  const body={message:'quick expense '+new Date().toISOString().slice(0,16),content:enc(JSON.stringify(s)),branch};
+  if(sha)body.sha=sha;
+  const put=await fetch(base,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
+  if(!put.ok)throw new Error('GitHub '+put.status);
+  const out=await put.json();cfg.sha=out.content.sha;cfg.ts=s.ts||Date.now();localStorage.setItem(SYNC,JSON.stringify(cfg));
+  return 'Сохранено и синхронизировано';
+ }catch(e){return 'Сохранено на устройстве · синхронизация не выполнена'}
+ finally{clearTimeout(timer)}
+}
+$('#cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selected=b.dataset.cat;drawCats()});
+$('#save').addEventListener('click',async()=>{
+ const amount=num($('#amount').value);if(amount<=0){setStatus('Введи сумму больше нуля',true);$('#amount').focus();return}
+ const s=getData();if(!s){setStatus('Не найдены данные Трекера. Сначала открой основной сайт на этом устройстве.',true);return}
+ const d=today();s.exp.push({d,c:selected,n:$('#comment').value.trim(),a:amount});(s.habits||[]).forEach(h=>{if(!h.ar&&h.lk==='exp'){h.d=h.d||{};h.d[d]=h.t==='n'?(+h.d[d]||0)+1:1}});s.ts=Date.now();
+ try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){setStatus('Не удалось сохранить данные',true);return}
+ $('#amount').value='';$('#comment').value='';$('#amount').focus();drawRecent();$('#dayLabel').textContent='Расход добавлен · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+ $('#save').disabled=true;$('#save').textContent='Сохраняю…';const msg=await syncToGitHub(s);$('#save').disabled=false;$('#save').textContent='Сохранить расход';setStatus(msg);
+});
+$('#amount').addEventListener('keydown',e=>{if(e.key==='Enter')$('#save').click()});
+drawCats();drawRecent();
+if(!getData())setStatus('Сначала открой основной Трекер на этом устройстве',true);
+})();
+</script>
+</body></html>
