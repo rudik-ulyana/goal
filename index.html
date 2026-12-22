@@ -1109,6 +1109,178 @@ setTimeout(drainInbox,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
 addEventListener('online',()=>setTimeout(drainInbox,1500));
   (function(){
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const isoD=d=>{const x=d||new Date();return new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+  const money=n=>Math.round(n||0).toLocaleString('ru-RU')+' ₽';
+  const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0;
+  const uid2=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const fx=()=>{const f=S.fx=S.fx||{};f.inc=f.inc||[];f.bud=f.bud||{};f.rec=f.rec||[];f.fixed=f.fixed||0;return f};
+  let tab='sum',ov=null;
+
+  function stats(){
+    const f=fx(),now=new Date(),ym=isoD(now).slice(0,7);
+    const ex=(S.exp||[]).filter(e=>String(e.d||'').slice(0,7)===ym);
+    const byCat={};let spent=0;
+    ex.forEach(e=>{const a=+e.a||0;spent+=a;const c=e.c||'Другое';byCat[c]=(byCat[c]||0)+a});
+    const inc=f.inc.filter(i=>String(i.d).slice(0,7)===ym).reduce((s,i)=>s+(+i.a||0),0);
+    const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+    const left=dim-now.getDate()+1;
+    return {ym,spent,byCat,inc,fixed:+f.fixed||0,free:inc-(+f.fixed||0)-spent,left};
+  }
+  function allCats(){
+    const f=fx(),set=new Set([...Object.keys(S.cc||{}),...(S.exp||[]).map(e=>e.c).filter(Boolean),...Object.keys(f.bud)]);
+    return [...set];
+  }
+  function alerts(){
+    const st=stats(),f=fx();let n=0;
+    Object.keys(f.bud).forEach(c=>{const l=+f.bud[c];if(l>0&&(st.byCat[c]||0)>=l*0.8)n++});
+    if(st.inc&&st.free<0)n++;
+    return n;
+  }
+  function css(){
+    if(document.getElementById('fxcss'))return;
+    const s=document.createElement('style');s.id='fxcss';
+    s.textContent=`
+#fxb{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:40;width:46px;height:46px;border-radius:50%;border:0;background:#B6E635;color:#0c0c0c;font-size:20px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+#fxb i{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font:700 11px/18px sans-serif;font-style:normal;text-align:center;padding:0 4px}
+#fxo{position:fixed;left:0;right:0;top:0;bottom:0;z-index:1000;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+#fxp{width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px calc(22px + env(safe-area-inset-bottom));box-sizing:border-box;font-size:15px}
+#fxp *{box-sizing:border-box}
+#fxp input,#fxp select{width:100%;padding:11px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font-size:16px;margin-top:6px}
+.fxtabs{display:flex;gap:6px;margin-bottom:12px}
+.fxt{flex:1;padding:9px 4px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font-size:14px}
+.fxt.on{background:#B6E635;color:#0c0c0c;border-color:#B6E635;font-weight:700}
+.fxrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.18)}
+.fxbig{font-size:34px;font-weight:700;margin-top:4px}
+.fxbig.bad{color:#e5484d}
+.fxs{font-size:12px;opacity:.65;margin:2px 0 10px}
+.fxbtn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:#B6E635;color:#0c0c0c;font-size:16px;font-weight:700}
+.fxx{border:0;background:transparent;color:#e5484d;font-size:20px;padding:0 6px}
+.fxbar{height:7px;border-radius:4px;background:rgba(128,128,128,.25);overflow:hidden;margin:2px 0 4px}
+.fxbar i{display:block;height:100%}
+.fxh{font-weight:700;margin:16px 0 4px}`;
+    document.head.appendChild(s);
+  }
+  function view(){
+    const st=stats(),f=fx();
+    const tabs=[['sum','Сводка'],['bud','Бюджеты'],['rec','Регулярные']]
+      .map(([k,n])=>`<button class="fxt${k===tab?' on':''}" data-x="tab" data-v="${k}">${n}</button>`).join('');
+    let b='';
+    if(tab==='sum'){
+      const td=isoD();
+      const today=(S.exp||[]).filter(e=>e.d===td).reduce((s,e)=>s+(+e.a||0),0);
+      const dayB=(st.free+today)/st.left, rem=dayB-today;
+      const incList=f.inc.filter(i=>String(i.d).slice(0,7)===st.ym).sort((a,b)=>String(b.d).localeCompare(a.d))
+        .map(i=>`<div class="fxrow"><span>${esc(i.d.slice(5))} · ${esc(i.t||'Доход')}</span><span>${money(i.a)} <button class="fxx" data-x="delinc" data-v="${i.id}">×</button></span></div>`).join('');
+      b=`<div class="fxbig${st.inc&&rem<0?' bad':''}">${st.inc?money(rem):'—'}</div>
+<div class="fxs">${st.inc?'можно потратить сегодня (осталось)':'добавьте доход ниже, и появится лимит на день'}</div>
+<div class="fxrow"><span>Можно тратить в день</span><b>${st.inc?money(dayB):'—'}</b></div>
+<div class="fxrow"><span>Свободно до конца месяца</span><b>${st.inc?money(st.free):'—'}</b></div>
+<div class="fxrow"><span>Дней осталось (с сегодняшним)</span><b>${st.left}</b></div>
+<div class="fxrow"><span>Доход за месяц</span><b>${money(st.inc)}</b></div>
+<div class="fxrow"><span>Потрачено за месяц</span><b>${money(st.spent)}</b></div>
+<div class="fxh">Доходы этого месяца</div>${incList||'<div class="fxs">Пока нет</div>'}
+<input id="fxia" inputmode="decimal" placeholder="Сумма дохода, ₽"><input id="fxit" placeholder="Откуда (зарплата, подработка…)">
+<button class="fxbtn" data-x="addinc">Добавить доход</button>
+<div class="fxh">Обязательные платежи в месяц</div>
+<div class="fxs">Платежи по долгам, аренда и всё, что точно уйдёт. Вычитаются из свободных денег.</div>
+<input inputmode="decimal" placeholder="0" value="${f.fixed||''}" data-x="fixed">`;
+    }else if(tab==='bud'){
+      const cs=allCats().sort((a,c)=>(st.byCat[c]||0)-(st.byCat[a]||0));
+      b='<div class="fxs">Лимит на месяц для каждой категории. Пустое поле — без лимита. При 80% и выше на кнопке появится красная метка.</div>'+
+      cs.map(c=>{
+        const sp=st.byCat[c]||0,l=+f.bud[c]||0,p=l?Math.min(100,sp/l*100):0;
+        const cl=!l?'':sp>=l?'#e5484d':sp>=l*0.8?'#f5a524':'#7bb11a';
+        return `<div style="margin-bottom:12px"><div class="fxrow" style="border:0;padding-bottom:0"><span>${esc(c)}</span><span>${money(sp)}${l?' / '+money(l):''}</span></div>${l?`<div class="fxbar"><i style="width:${p}%;background:${cl}"></i></div>`:''}<input inputmode="decimal" placeholder="Лимит на месяц, ₽" value="${l||''}" data-x="bud" data-c="${esc(c)}"></div>`;
+      }).join('');
+    }else{
+      const list=f.rec.map(r=>`<div class="fxrow"><span>${esc(r.t)} · ${esc(r.c)} · ${r.day}-го числа</span><span>${money(r.a)} <button class="fxx" data-x="delrec" data-v="${r.id}">×</button></span></div>`).join('');
+      const opts=allCats().map(c=>`<option>${esc(c)}</option>`).join('');
+      b=`<div class="fxs">Подписки и платежи, которые сами добавляются в траты каждый месяц в указанное число.</div>
+${list||'<div class="fxs">Пока ничего нет</div>'}
+<div class="fxh">Добавить</div>
+<input id="fxrt" placeholder="Название (например, Яндекс Плюс)">
+<input id="fxra" inputmode="decimal" placeholder="Сумма, ₽">
+<select id="fxrc">${opts}</select>
+<input id="fxrd" inputmode="numeric" placeholder="Число месяца (1–31)">
+<button class="fxbtn" data-x="addrec">Добавить</button>`;
+    }
+    return `<div class="fxtabs">${tabs}</div>${b}`;
+  }
+  function bg(){
+    const t=c=>c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent';
+    const a=getComputedStyle(document.body).backgroundColor,h=getComputedStyle(document.documentElement).backgroundColor;
+    return t(a)?a:t(h)?h:(document.documentElement.dataset.theme==='dark'?'#0c0c0c':'#ffffff');
+  }
+  function draw(){if(ov)ov.firstChild.innerHTML=view();badge()}
+  function close(){if(ov){ov.remove();ov=null}}
+  function open(){
+    close();css();
+    ov=document.createElement('div');ov.id='fxo';ov.innerHTML='<div id="fxp"></div>';
+    document.body.appendChild(ov);
+    const p=ov.firstChild;p.style.background=bg();p.style.color=getComputedStyle(document.body).color;
+    ov.addEventListener('click',e=>{if(e.target===ov)close()});
+    p.addEventListener('click',onClick);
+    p.addEventListener('change',onChange);
+    draw();
+  }
+  function saved(){save();draw()}
+  function onClick(e){
+    const t=e.target.closest('[data-x]');
+    if(!t||t.tagName==='INPUT'||t.tagName==='SELECT')return;
+    const f=fx(),x=t.dataset.x,v=t.dataset.v,q=id=>document.getElementById(id);
+    if(x==='tab'){tab=v;draw()}
+    else if(x==='addinc'){
+      const a=num(q('fxia').value);if(!(a>0))return;
+      f.inc.push({id:uid2(),d:isoD(),a,t:q('fxit').value.trim()});saved();
+    }
+    else if(x==='delinc'){f.inc=f.inc.filter(i=>i.id!==v);saved()}
+    else if(x==='delrec'){f.rec=f.rec.filter(r=>r.id!==v);saved()}
+    else if(x==='addrec'){
+      const a=num(q('fxra').value),day=Math.min(31,Math.max(1,parseInt(q('fxrd').value)||1)),name=q('fxrt').value.trim();
+      if(!(a>0)||!name)return;
+      const now=new Date(),ym=isoD(now).slice(0,7);
+      f.rec.push({id:uid2(),t:name,a,c:q('fxrc').value,day,last:now.getDate()>=day?ym:''});
+      saved();
+    }
+  }
+  function onChange(e){
+    const t=e.target,x=t.dataset&&t.dataset.x;if(!x)return;
+    const f=fx();
+    if(x==='fixed'){f.fixed=num(t.value);saved()}
+    else if(x==='bud'){const v=num(t.value),c=t.dataset.c;if(v>0)f.bud[c]=v;else delete f.bud[c];saved()}
+  }
+  function applyRec(){
+    const f=fx(),now=new Date(),ym=isoD(now).slice(0,7);
+    const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+    let added=0,changed=false;
+    f.rec.forEach(r=>{
+      const day=Math.min(+r.day||1,dim);
+      if(r.last===ym||now.getDate()<day)return;
+      const eid='r'+r.id+ym;
+      if(!(S.exp||[]).some(e=>e.id===eid)){
+        (S.exp=S.exp||[]).push({id:eid,d:ym+'-'+String(day).padStart(2,'0'),a:+r.a,c:r.c,t:r.t});added++;
+      }
+      r.last=ym;changed=true;
+    });
+    if(changed){save();if(added){render();if(typeof toast==='function')toast('Добавлены регулярные траты: '+added)}}
+  }
+  function badge(){
+    const b=document.getElementById('fxb');if(!b)return;
+    const n=alerts();b.innerHTML='₽'+(n?`<i>${n}</i>`:'');
+  }
+  function init(){
+    css();
+    const b=document.createElement('button');b.id='fxb';b.setAttribute('aria-label','Бюджет и доходы');b.onclick=open;
+    document.body.appendChild(b);
+    applyRec();badge();
+    setInterval(()=>{applyRec();if(ov)draw();else badge()},30000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden){applyRec();badge()}});
+    addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+  }
+  setTimeout(init,1500);
+})();
+  (function(){
   const MAXLEN=150000,SIDE=560,Q=0.7,tried=new Set();
   function shrink(src){
     return new Promise(res=>{
