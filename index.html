@@ -1066,4 +1066,46 @@ A.pushset=async()=>{
   refresh()};
 })();
 st('Данные в этом браузере');render();
+  function inboxToExp(e){
+  const x={id:e.id,d:e.d,a:e.a,c:e.c,t:e.t};
+  if(e.src)x.debtId=e.src;
+  (S.exp=S.exp||[]).push(x);
+  if(e.src&&typeof syncExpDebt==='function')syncExpDebt(x);
+}
+async function drainInbox(){
+  if(drainInbox.busy)return 0;
+  const c=JSON.parse(localStorage.getItem('lc-sync')||'{}');
+  if(!c.token||!c.owner||!c.repo)return 0;
+  drainInbox.busy=true;
+  const H={Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'};
+  const ref=c.branch?'?ref='+encodeURIComponent(c.branch):'';
+  let n=0;
+  try{
+    const r=await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}/contents/inbox${ref}`,{headers:H,cache:'no-store'});
+    if(!r.ok)return 0;
+    const files=(await r.json()).filter(f=>/\.json$/.test(f.name));
+    if(!files.length)return 0;
+    const done=[];
+    for(const f of files){
+      const g=await fetch(f.url,{headers:{...H,Accept:'application/vnd.github.raw'},cache:'no-store'});
+      if(!g.ok)continue;
+      let e;try{e=await g.json()}catch(_){continue}
+      if(e&&e.kind==='exp'&&!(S.exp||[]).some(x=>x.id===e.id)){inboxToExp(e);n++}
+      done.push(f);
+    }
+    if(n){save();render()}
+    for(const f of done){
+      for(let i=0;i<3;i++){
+        const d=await fetch(f.url,{method:'DELETE',headers:{...H,'Content-Type':'application/json'},
+          body:JSON.stringify({message:'inbox done',sha:f.sha,...(c.branch?{branch:c.branch}:{})})});
+        if(d.status!==409)break;
+        await new Promise(s=>setTimeout(s,600*(i+1)));
+      }
+    }
+  }catch(_){}finally{drainInbox.busy=false}
+  return n;
+}
+setTimeout(drainInbox,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
+addEventListener('online',()=>setTimeout(drainInbox,1500));
 </script></body></html>
