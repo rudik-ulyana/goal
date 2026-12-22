@@ -1108,4 +1108,45 @@ async function drainInbox(){
 setTimeout(drainInbox,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
 addEventListener('online',()=>setTimeout(drainInbox,1500));
+  (function(){
+  const MAXLEN=150000,SIDE=560,Q=0.7,tried=new Set();
+  function shrink(src){
+    return new Promise(res=>{
+      const im=new Image();
+      im.onload=()=>{
+        try{
+          const k=Math.min(1,SIDE/Math.max(im.naturalWidth,im.naturalHeight));
+          const w=Math.max(1,Math.round(im.naturalWidth*k));
+          const h=Math.max(1,Math.round(im.naturalHeight*k));
+          const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+          const cx=cv.getContext('2d');
+          cx.fillStyle='#fff';cx.fillRect(0,0,w,h);
+          cx.drawImage(im,0,0,w,h);
+          res(cv.toDataURL('image/jpeg',Q));
+        }catch(e){res(null)}
+      };
+      im.onerror=()=>res(null);
+      im.src=src;
+    });
+  }
+  async function run(){
+    if(run.busy)return;
+    run.busy=true;
+    try{
+      let cnt=0;
+      for(const it of (S.wl||[])){
+        if(!it.img||typeof it.img!=='string'||it.img.length<MAXLEN||tried.has(it.id))continue;
+        tried.add(it.id);
+        const n=await shrink(it.img);
+        if(n&&n.length<it.img.length){it.img=n;cnt++}
+      }
+      if(cnt){
+        save();render();
+        if(typeof toast==='function')toast('Картинки сжаты: '+cnt);
+      }
+    }finally{run.busy=false}
+  }
+  setTimeout(run,7000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(run,5000)});
+})();
 </script></body></html>
