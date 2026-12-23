@@ -1281,7 +1281,7 @@ ${list||'<div class="fxs">Пока ничего нет</div>'}
   setTimeout(init,1500);
 })();
   (function(){
-  const MAXLEN=150000,SIDE=560,Q=0.7,tried=new Set();
+  const MAXLEN=20000,SIDE=560,Q=0.7,tried=new Set();
   function shrink(src){
     return new Promise(res=>{
       const im=new Image();
