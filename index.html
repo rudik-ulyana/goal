@@ -1108,6 +1108,19 @@ async function drainInbox(){
 setTimeout(drainInbox,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
 addEventListener('online',()=>setTimeout(drainInbox,1500));
+  setTimeout(()=>{try{
+if(typeof S==='undefined'||!S.cc||typeof S.cc!=='object')return;
+const pal=['#4ECDC4','#FF6B6B','#FFD93D','#6C5CE7','#FD79A8','#00B894','#0984E3','#E17055','#A29BFE','#55EFC4','#FDCB6E','#74B9FF'];
+const used={};let ch=0;
+Object.keys(S.cc).forEach(n=>{
+ const v=S.cc[n];if(typeof v!=='string')return;
+ const k=v.toLowerCase();
+ if(!used[k]){used[k]=1;return}
+ const free=pal.find(p=>!used[p.toLowerCase()]&&!Object.values(S.cc).some(x=>typeof x==='string'&&x.toLowerCase()==p.toLowerCase()));
+ if(free){S.cc[n]=free;used[free.toLowerCase()]=1;ch++}
+});
+if(ch){save();render();toast('Цвета категорий исправлены: '+ch)}
+}catch(e){}},3500);
   (function(){
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const isoD=d=>{const x=d||new Date();return new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
