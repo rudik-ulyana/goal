@@ -983,8 +983,8 @@ async function pull(){const r=await fetch(fileUrl()+'?ref='+encodeURIComponent(S
 async function push(sha){const b={message:'sync '+new Date().toISOString().slice(0,16),content:enc(JSON.stringify(S)),branch:SY.branch||'main'};if(sha)b.sha=sha;const r=await fetch(fileUrl(),{method:'PUT',headers:{...H(),'Content-Type':'application/json'},body:JSON.stringify(b),signal:tmo()});if(!r.ok)throw new Error(r.status);const j=await r.json();SY.sha=j.content.sha;SY.ts=S.ts;pSY()}
 const take=(d,sha)=>{localStorage.setItem(K,JSON.stringify(d));SY.sha=sha;SY.ts=d.ts||0;pSY();location.reload()};
 const fmt=t=>t?new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'—';
-function conflict(d,sha){document.querySelectorAll('.ov.syc').forEach(x=>x.remove());const m=document.createElement('div');m.className='ov syc';stS('GitHub · нужно выбрать, какие данные оставить',1);m.innerHTML=`<div class="md"><h3>Данные на GitHub и на этом устройстве различаются</h3><div class="sub">На GitHub: ${fmt(d.ts)}<br>На этом устройстве: ${fmt(S.ts)}<br>Выбери, какие оставить. Вторые будут заменены.</div><div class="row"><button class="b pri" id="sr">Взять с GitHub</button><button class="b" id="sl">Оставить на устройстве</button></div></div>`;document.body.append(m);
-m.querySelector('#sr').onclick=()=>{m.remove();take(d,sha)};m.querySelector('#sl').onclick=async()=>{m.remove();try{busy=true;await push(sha);stS('GitHub · синхронизировано')}catch(e){stS('GitHub · нет связи ('+e.message+')',1)}busy=false}}
+function conflict(d,sha){document.querySelectorAll('.ov.syc').forEach(x=>x.remove());const m=document.createElement('div');m.className='ov syc';stS('GitHub · нужно выбрать, какие данные оставить',1);m.innerHTML=`<div class="md"><h3>Данные на GitHub и на этом устройстве различаются</h3><div class="sub">На GitHub: ${fmt(d.ts)}<br>На этом устройстве: ${fmt(S.ts)}<br>Выбери, какие оставить (вторые будут заменены) или нажми «Объединить»: записи с обеих сторон сохранятся, но удалённое может вернуться.</div><div class="row"><button class="b pri" id="sr">Взять с GitHub</button><button class="b" id="sl">Оставить на устройстве</button><button class="b" id="sm">Объединить</button></div></div>`;document.body.append(m);
+const mk=o=>o&&typeof o=='object'?(o.id!=null?'i'+o.id:o.endpoint?'e'+o.endpoint:o.pl&&o.d?'r'+o.d:'j'+JSON.stringify(o)):'j'+JSON.stringify(o);const mg=(a,b,dp)=>{if(Array.isArray(a)&&Array.isArray(b)){const r=a.slice(),ix=new Map();r.forEach((o,i)=>ix.set(mk(o),i));b.forEach(o=>{const k=mk(o);if(!ix.has(k)){if(k[0]!='j'||dp<=1){ix.set(k,r.length);r.push(o)}}else if(k[0]!='j'){const i=ix.get(k);r[i]=mg(r[i],o,dp+1)}});return r}if(a&&b&&typeof a=='object'&&typeof b=='object'&&!Array.isArray(a)&&!Array.isArray(b)){const r={...a};Object.keys(b).forEach(k=>{r[k]=!(k in r)?b[k]:(dp==0&&(k=='goals'||k=='dep'))?r[k]:mg(r[k],b[k],dp+1)});return r}return a};m.querySelector('#sm').onclick=async()=>{m.remove();try{busy=true;localStorage.setItem('lc-before-merge',JSON.stringify(S));const mr=(S.ts||0)>=(d.ts||0)?mg(S,d,0):mg(d,S,0);mr.ts=Date.now();S=mr;localStorage.setItem(K,JSON.stringify(mr));await push(sha);stS('GitHub · данные объединены');setTimeout(()=>location.reload(),600)}catch(e){stS('GitHub · не удалось объединить ('+e.message+')',1)}busy=false};m.querySelector('#sr').onclick=()=>{m.remove();take(d,sha)};m.querySelector('#sl').onclick=async()=>{m.remove();try{busy=true;await push(sha);stS('GitHub · синхронизировано')}catch(e){stS('GitHub · нет связи ('+e.message+')',1)}busy=false}}
 async function syncNow(){if(!SY.token){stS('Синхронизация выключена');return}if(busy){again=true;return}busy=true;stS('GitHub · синхронизация…');
 try{const{data,sha}=await pull();
 if(!data){await push(null)}
@@ -1067,10 +1067,10 @@ A.pushset=async()=>{
 })();
 st('Данные в этом браузере');render();
   function inboxToExp(e){
-  const x={id:e.id,d:e.d,a:e.a,c:e.c,t:e.t};
+const x={id:e.id,d:e.d||TD,a:+e.a||0,c:e.c||'Другое',n:e.n||e.t||''};
   if(e.src)x.debtId=e.src;
   (S.exp=S.exp||[]).push(x);
-  if(e.src&&typeof syncExpDebt==='function')syncExpDebt(x);
+  if(e.src&&typeof syncExpDebt==='function')syncExpDebt(x,{borrow:'1',db:e.src});
 }
 async function drainInbox(){
   if(drainInbox.busy)return 0;
@@ -1105,7 +1105,7 @@ async function drainInbox(){
   }catch(_){}finally{drainInbox.busy=false}
   return n;
 }
-setTimeout(drainInbox,4000);
+setTimeout(drainInbox,4000);(()=>{let m=0;(S.exp||[]).forEach(e=>{if(e.t!=null&&e.n==null){e.n=e.t;delete e.t;m++}});if(m){save();render()}})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
 addEventListener('online',()=>setTimeout(drainInbox,1500));
   setTimeout(()=>{try{
@@ -1128,7 +1128,7 @@ if(ch){save();render();toast('Цвета категорий исправлены
   const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0;
   const uid2=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   const fx=()=>{const f=S.fx=S.fx||{};f.inc=f.inc||[];f.bud=f.bud||{};f.rec=f.rec||[];f.fixed=f.fixed||0;return f};
-  let tab='sum',ov=null;
+  let tab='sum',ov=null,fq='',fc='';function findRes(){const q=fq.trim().toLowerCase(),L=(S.exp||[]).filter(e=>(!fc||(e.c||'Другое')===fc)&&(!q||[e.n,e.t,e.c,e.a,e.d].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.d).localeCompare(String(a.d))),sum=L.reduce((s,e)=>s+(+e.a||0),0);return '<div class="fxs" style="margin-top:10px">Найдено: '+L.length+' · на сумму '+money(sum)+'</div>'+L.slice(0,100).map(e=>'<div class="fxrow"><span>'+esc(e.d||'')+' · '+esc(e.c||'Другое')+((e.n||e.t)?' · '+esc(e.n||e.t):'')+'</span><b>'+money(e.a)+'</b></div>').join('')+(L.length>100?'<div class="fxs">Показаны первые 100</div>':'')}
 
   function stats(){
     const f=fx(),now=new Date(),ym=isoD(now).slice(0,7);
@@ -1160,8 +1160,8 @@ if(ch){save();render();toast('Цвета категорий исправлены
 #fxp{width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px calc(22px + env(safe-area-inset-bottom));box-sizing:border-box;font-size:15px}
 #fxp *{box-sizing:border-box}
 #fxp input,#fxp select{width:100%;padding:11px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font-size:16px;margin-top:6px}
-.fxtabs{display:flex;gap:6px;margin-bottom:12px}
-.fxt{flex:1;padding:9px 4px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font-size:14px}
+.fxtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.fxt{flex:1 1 30%;padding:9px 4px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font-size:14px}
 .fxt.on{background:#B6E635;color:#0c0c0c;border-color:#B6E635;font-weight:700}
 .fxrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.18)}
 .fxbig{font-size:34px;font-weight:700;margin-top:4px}
@@ -1176,10 +1176,10 @@ if(ch){save();render();toast('Цвета категорий исправлены
   }
   function view(){
     const st=stats(),f=fx();
-    const tabs=[['sum','Сводка'],['bud','Бюджеты'],['rec','Регулярные']]
+    const tabs=[['sum','Сводка'],['bud','Бюджеты'],['rec','Регулярные'],['cmp','Сравнение'],['find','Поиск']]
       .map(([k,n])=>`<button class="fxt${k===tab?' on':''}" data-x="tab" data-v="${k}">${n}</button>`).join('');
     let b='';
-    if(tab==='sum'){
+    if(tab==='cmp'){const now=new Date(),mt=k=>{const dt=new Date(now.getFullYear(),now.getMonth()-k,1),ym=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0'),o={};let t=0;(S.exp||[]).forEach(e=>{if(String(e.d||'').slice(0,7)===ym){const a=+e.a||0,c=e.c||'Другое';o[c]=(o[c]||0)+a;t+=a}});return{ym,o,t}},M=[0,1,2,3,4,5].map(mt),c0=M[0],c1=M[1],mx=Math.max(...M.map(x=>x.t),1),names=[...new Set([...Object.keys(c0.o),...Object.keys(c1.o)])].sort((a,c)=>(c0.o[c]||0)+(c1.o[c]||0)-(c0.o[a]||0)-(c1.o[a]||0)),dl=d=>d===0?'—':(d>0?'+':'−')+money(Math.abs(d)),cl=d=>d>0?'#e5484d':d<0?'#7bb11a':'inherit';b='<div class="fxh" style="margin-top:0">Траты по месяцам</div>'+M.map(x=>'<div style="margin-bottom:6px"><div class="fxrow" style="border:0;padding-bottom:0"><span>'+esc(ymLabel(x.ym))+'</span><span>'+money(x.t)+'</span></div><div class="fxbar"><i style="width:'+(x.t/mx*100)+'%;background:#7bb11a"></i></div></div>').join('')+'<div class="fxh">'+esc(ymLabel(c0.ym))+' и '+esc(ymLabel(c1.ym))+'</div><div class="fxs">Красное — потратил больше, зелёное — меньше. Текущий месяц ещё не закончен.</div><div class="fxrow"><b>Всего</b><span>'+money(c0.t)+' <small style="opacity:.6">(было '+money(c1.t)+')</small> <b style="color:'+cl(c0.t-c1.t)+'">'+dl(c0.t-c1.t)+'</b></span></div>'+(names.map(c=>{const d=(c0.o[c]||0)-(c1.o[c]||0);return '<div class="fxrow"><span>'+esc(c)+'</span><span>'+money(c0.o[c]||0)+' <small style="opacity:.6">(было '+money(c1.o[c]||0)+')</small> <b style="color:'+cl(d)+'">'+dl(d)+'</b></span></div>'}).join('')||'<div class="fxs">Трат нет</div>')}else if(tab==='find'){b='<input id="fxfq" data-x="fq" placeholder="Поиск: комментарий, сумма, дата" value="'+esc(fq)+'"><select data-x="fc"><option value="">Все категории</option>'+allCats().map(c=>'<option'+(c===fc?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><div id="fxres">'+findRes()+'</div>'}else if(tab==='sum'){
       const td=isoD();
       const today=(S.exp||[]).filter(e=>e.d===td).reduce((s,e)=>s+(+e.a||0),0);
       const dayB=(st.free+today)/st.left, rem=dayB-today;
@@ -1234,7 +1234,7 @@ ${list||'<div class="fxs">Пока ничего нет</div>'}
     const p=ov.firstChild;p.style.background=bg();p.style.color=getComputedStyle(document.body).color;
     ov.addEventListener('click',e=>{if(e.target===ov)close()});
     p.addEventListener('click',onClick);
-    p.addEventListener('change',onChange);
+    p.addEventListener('change',onChange);p.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.x==='fq'){fq=t.value;const rr=document.getElementById('fxres');if(rr)rr.innerHTML=findRes()}});
     draw();
   }
   function saved(){save();draw()}
@@ -1260,7 +1260,7 @@ ${list||'<div class="fxs">Пока ничего нет</div>'}
   function onChange(e){
     const t=e.target,x=t.dataset&&t.dataset.x;if(!x)return;
     const f=fx();
-    if(x==='fixed'){f.fixed=num(t.value);saved()}
+    if(x==='fc'){fc=t.value;const rr=document.getElementById('fxres');if(rr)rr.innerHTML=findRes()}else if(x==='fixed'){f.fixed=num(t.value);saved()}
     else if(x==='bud'){const v=num(t.value),c=t.dataset.c;if(v>0)f.bud[c]=v;else delete f.bud[c];saved()}
   }
   function applyRec(){
@@ -1272,7 +1272,7 @@ ${list||'<div class="fxs">Пока ничего нет</div>'}
       if(r.last===ym||now.getDate()<day)return;
       const eid='r'+r.id+ym;
       if(!(S.exp||[]).some(e=>e.id===eid)){
-        (S.exp=S.exp||[]).push({id:eid,d:ym+'-'+String(day).padStart(2,'0'),a:+r.a,c:r.c,t:r.t});added++;
+        (S.exp=S.exp||[]).push({id:eid,d:ym+'-'+String(day).padStart(2,'0'),a:+r.a,c:r.c,n:r.t});added++;
       }
       r.last=ym;changed=true;
     });
@@ -1287,7 +1287,7 @@ ${list||'<div class="fxs">Пока ничего нет</div>'}
     const b=document.createElement('button');b.id='fxb';b.setAttribute('aria-label','Бюджет и доходы');b.onclick=open;
     document.body.appendChild(b);
     applyRec();badge();
-    setInterval(()=>{applyRec();if(ov)draw();else badge()},30000);
+    setInterval(()=>{applyRec();if(ov){if(!ov.contains(document.activeElement))draw()}else badge()},30000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){applyRec();badge()}});
     addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   }
