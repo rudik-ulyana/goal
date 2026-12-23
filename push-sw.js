@@ -1,7 +1,34 @@
-/* Service Worker только для push-уведомлений Tracker. Страницы не кэширует. */
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-
+/* Service Worker Tracker: push-уведомления + офлайн-кэш только для quick.html. */
+const QC = 'tracker-quick-v1';
+const QURL = new URL('quick.html', self.registration.scope).href;
+self.addEventListener('install', e => {
+  e.waitUntil(
+    caches.open(QC).then(c => c.add(new Request(QURL, { cache: 'reload' }))).catch(() => {})
+      .then(() => self.skipWaiting())
+  );
+});
+self.addEventListener('activate', e => e.waitUntil(
+  caches.keys()
+    .then(ks => Promise.all(ks.filter(k => k.indexOf('tracker-quick') === 0 && k !== QC).map(k => caches.delete(k))))
+    .catch(() => {})
+    .then(() => self.clients.claim())
+));
+self.addEventListener('fetch', e => {
+  const r = e.request;
+  if (r.method !== 'GET') return;
+  const u = new URL(r.url);
+  if (u.origin !== self.location.origin || !/\/quick\.html$/.test(u.pathname)) return;
+  e.respondWith((async () => {
+    const c = await caches.open(QC);
+    const hit = await c.match(QURL, { ignoreSearch: true });
+    const upd = fetch(QURL, { cache: 'no-cache' }).then(res => {
+      if (res && res.ok && !res.redirected) c.put(QURL, res.clone());
+      return res;
+    });
+    if (hit) { e.waitUntil(upd.catch(() => {})); return hit; }
+    try { return await upd; } catch (_) { return Response.error(); }
+  })());
+});
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
@@ -12,7 +39,6 @@ self.addEventListener('push', e => {
     data: { url: d.url || './' }
   }));
 });
-
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
