@@ -1105,7 +1105,9 @@ async function drainInbox(){
   }catch(_){}finally{drainInbox.busy=false}
   return n;
 }
-setTimeout(drainInbox,4000);(()=>{let m=0;(S.exp||[]).forEach(e=>{if(e.t!=null&&e.n==null){e.n=e.t;delete e.t;m++}});if(m){save();render()}})();
+setTimeout(drainInbox,4000);
+function takeOutbox(){let q=[];try{q=JSON.parse(localStorage.getItem('lc-outbox')||'[]')}catch(_){}let n=0;q.forEach(e=>{if(e&&e.kind==='exp'&&!e.tk&&!(S.exp||[]).some(x=>x.id===e.id)){inboxToExp(e);n++}if(e)e.tk=1});try{localStorage.setItem('lc-outbox',JSON.stringify(q))}catch(_){}if(n){save();render()}}
+takeOutbox();document.addEventListener('visibilitychange',()=>{if(!document.hidden)takeOutbox()});(()=>{let m=0;(S.exp||[]).forEach(e=>{if(e.t!=null&&e.n==null){e.n=e.t;delete e.t;m++}});if(m){save();render()}})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(drainInbox,2500)});
 addEventListener('online',()=>setTimeout(drainInbox,1500));
   setTimeout(()=>{try{
