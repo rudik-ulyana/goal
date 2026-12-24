@@ -25,7 +25,7 @@ input::placeholder{color:var(--dim)}input[type=number]{appearance:textfield}inpu
 .note{width:100%;border:1px solid var(--line);background:var(--in);color:var(--ink);border-radius:11px;padding:12px;font:inherit;outline:0}
 .borrow-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.borrow-toggle{border:1px solid var(--line);background:var(--in);color:var(--mute);border-radius:11px;padding:10px 15px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:.16s}.borrow-toggle.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--card));color:var(--ink)}.debt-wrap{display:none;margin-top:12px}.debt-wrap.show{display:block}.debt-options{display:grid;gap:7px}.debt-option{width:100%;text-align:left;border:1px solid var(--line);background:var(--in);color:var(--ink);border-radius:11px;padding:11px 13px;font:inherit;font-size:13px;cursor:pointer}.debt-option.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--card))}.debt-hint{font-size:12px;color:var(--mute);margin-top:7px}.save{width:100%;border:0;border-radius:13px;background:var(--acc);color:#171717;font:inherit;font-weight:650;padding:15px;margin-top:14px;min-height:52px}
 .status{min-height:18px;text-align:center;color:var(--mute);font-size:12px;margin:10px 0 0}
-.todayhead{font-size:12px;color:var(--mute);margin:18px 2px 8px}.recent{display:grid;gap:0}.item{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:13px}.item:last-child{border:0}.item small{display:block;color:var(--mute);font-size:11px}.price{white-space:nowrap;font-weight:600}
+.todayhead{font-size:12px;color:var(--mute);margin:18px 2px 8px}.recent{display:grid;gap:0}.item{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:13px}.item:last-child{border:0}.item small{display:block;color:var(--mute);font-size:11px}.price{white-space:nowrap;font-weight:600}.pend{color:#c28a2a}
 @media(min-width:420px){body{padding-left:22px;padding-right:22px}.cats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script>
@@ -57,7 +57,7 @@ try{const t=localStorage.getItem('uo-theme');document.documentElement.dataset.th
 </main>
 <script>
 (()=>{
-const KEY='lc-data',SYNC='lc-sync';
+const KEY='lc-data',SYNC='lc-sync',OB='lc-outbox';
 const categories=['Продукты','Кафе и рестораны','Покупки','Развлечения','Здоровье','Спорт','Транспорт','Жилищные расходы','Подписки','Переводы','Другое'];
 const colors=['#858585','#929292','#b0b0b0','#686868','#a5a5a5','#6e6e6e','#5a5a5a','#858585','#bdbdbd','#777777','#999999'];
 const $=s=>document.querySelector(s);
@@ -65,71 +65,96 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0;
 const rub=n=>Math.round(n).toLocaleString('ru-RU')+' ₽';
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let selected='Продукты',borrow=false,selectedDebt='';
-function getData(){let s;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}if(!s||!Array.isArray(s.exp))return null;return s}
+const enc=t=>btoa(unescape(encodeURIComponent(t)));
+let selected='Продукты',borrow=false,selectedDebt='',lastErr='',flushing=false;
+function getData(){let s;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}if(!s||typeof s!=='object')return null;return s}
+function cfgGet(){try{return JSON.parse(localStorage.getItem(SYNC)||'{}')||{}}catch(e){return{}}}
+function obGet(){try{const a=JSON.parse(localStorage.getItem(OB)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function obSet(a){try{localStorage.setItem(OB,JSON.stringify(a))}catch(e){}}
 function drawCats(){
  $('#cats').innerHTML=categories.map((c,i)=>`<button type="button" class="cat ${c===selected?'on':''}" data-cat="${safe(c)}"><i style="background:${colors[i]}"></i>${safe(c)}</button>`).join('');
 }
 function drawDebtOptions(){
-  const s=getData(),sources=(s?.dbt?.src||[]).filter(x=>!x.ar);
-  $('#debtOptions').innerHTML=sources.map(x=>`<button type="button" class="debt-option ${x.id===selectedDebt?'on':''}" data-debt="${safe(x.id)}">${safe(x.n||'Источник долга')}</button>`).join('');
-  $('#debtHint').textContent=sources.length?'Выбери источник, с которого оплачена трата':'Нет активных источников долга. Добавь источник в основном Трекере.';
-  if(!sources.some(x=>x.id===selectedDebt))selectedDebt='';
+ const s=getData(),sources=(s?.dbt?.src||[]).filter(x=>!x.ar);
+ $('#debtOptions').innerHTML=sources.map(x=>`<button type="button" class="debt-option ${x.id===selectedDebt?'on':''}" data-debt="${safe(x.id)}">${safe(x.n||'Источник долга')}</button>`).join('');
+ $('#debtHint').textContent=sources.length?'Выбери источник, с которого оплачена трата':'Нет активных источников долга. Открой основной Трекер один раз с интернетом.';
+ if(!sources.some(x=>x.id===selectedDebt))selectedDebt='';
 }
- function drawRecent(){
- const s=getData(),list=(s?.exp||[]).filter(x=>x.d===today()).slice().reverse().slice(0,5);
- $('#recent').innerHTML=list.length?list.map(x=>`<div class="item"><span>${safe(x.c||'Другое')}<small>${safe(x.n||'Без комментария')}</small></span><span class="price">−${rub(+x.a||0)}</span></div>`).join(''):'<div class="status">Сегодня расходов пока нет</div>';
+function drawRecent(){
+ const t=today(),s=getData(),out=obGet().filter(x=>x.d===t),ids=new Set(out.map(x=>x.id));
+ const loc=(s?.exp||[]).filter(x=>x.d===t&&!ids.has(x.id)).map(x=>({...x,sent:1}));
+ const list=[...loc,...out].reverse().slice(0,6);
+ $('#recent').innerHTML=list.length?list.map(x=>`<div class="item"><span>${safe(x.c||'Другое')}<small>${safe(x.n||x.t||'Без комментария')}${x.sent?'':' · <span class="pend">ждёт отправки</span>'}</small></span><span class="price">−${rub(+x.a||0)}</span></div>`).join(''):'<div class="status">Сегодня расходов пока нет</div>';
 }
 function setStatus(t,bad=false){$('#status').textContent=t;$('#status').style.color=bad?'#c25555':'var(--mute)'}
-function enc(t){return btoa(unescape(encodeURIComponent(t)))}
-function dec(t){return decodeURIComponent(escape(atob(t.replace(/\s/g,''))))}
-async function syncToGitHub(expense,debtId){
- let cfg={};try{cfg=JSON.parse(localStorage.getItem(SYNC)||'{}')}catch(e){}
- if(!cfg.token||!cfg.owner||!cfg.repo)return {ok:false,message:'Расход сохранён только на устройстве: сначала подключи GitHub в основном Трекере'};
- const branch=cfg.branch||'main',path=(cfg.path||'data.json').split('/').map(encodeURIComponent).join('/');
- const base=`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`;
- const headers={Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json'};
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
- const enc=t=>btoa(unescape(encodeURIComponent(t)));
- const dec=t=>decodeURIComponent(escape(atob(t.replace(/\\s/g,''))));
+function pendingStatus(prefix){
+ const n=obGet().filter(x=>!x.sent).length,c=cfgGet();
+ if(!n){if(prefix)setStatus(prefix);return}
+ let t='Не отправлено: '+n+' · ';
+ if(!c.token||!c.owner||!c.repo)t+='подключи GitHub в основном Трекере';
+ else if(!navigator.onLine)t+='отправится, когда появится сеть';
+ else t+=lastErr||'отправляю…';
+ setStatus((prefix?prefix+' ':'')+t,false);
+}
+async function sendOne(c,it){
+ const p={...it};delete p.sent;p.kind='exp';
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);
  try{
-  const local=getData();
-  if(local&&(local.ts||0)>(cfg.ts||0))return {ok:false,message:'Есть несинхронизированные изменения в основном Трекере. Открой его, дождись синхронизации и повтори добавление.'};
-  const get=await fetch(base+'?ref='+encodeURIComponent(branch)+'&_='+Date.now(),{cache:'no-store',headers,signal:ctl.signal});
-  if(!get.ok)throw new Error(get.status===404?'Файл data.json не найден':`GitHub ${get.status}`);
-  const remote=await get.json();
-  if(!remote.content||remote.encoding==='none')throw new Error('Не удалось прочитать data.json');
-  const data=JSON.parse(dec(remote.content));
-  if(!data||!Array.isArray(data.exp))throw new Error('В data.json нет ожидаемого списка расходов');
-  if(debtId){const src=(data.dbt?.src||[]).find(x=>x.id===debtId&&!x.ar);if(!src)throw new Error('Выбранный источник долга больше не активен. Обнови страницу.');const aid='q'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);expense.debtId=src.id;expense.debtAccrualId=aid;(src.up=src.up||[]).push({id:aid,eid:expense.id,d:expense.d,a:expense.a,n:expense.n||''});src.up.sort((x,y)=>String(x.d).localeCompare(String(y.d)));}
-  data.exp.push(expense);data.ts=Date.now();
-  const body={message:'quick expense '+new Date().toISOString().slice(0,16),content:enc(JSON.stringify(data)),branch,sha:remote.sha};
-  const put=await fetch(base,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
-  if(!put.ok)throw new Error(put.status===409||put.status===422?'Файл изменился одновременно. Повтори попытку':'GitHub '+put.status);
-  const out=await put.json();cfg.sha=out.content.sha;cfg.ts=data.ts;localStorage.setItem(SYNC,JSON.stringify(cfg));localStorage.setItem(KEY,JSON.stringify(data));
-  return {ok:true,message:'Расход сохранён в goal-data/data.json'};
- }catch(e){return {ok:false,message:e.name==='AbortError'?'GitHub не ответил за 20 секунд':(e.message||'Не удалось синхронизировать')}}
- finally{clearTimeout(timer)}
+  const url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/inbox/${encodeURIComponent(it.id)}.json`;
+  const body={message:'quick '+it.id,content:enc(JSON.stringify(p))};
+  if(c.branch)body.branch=c.branch;
+  const r=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
+  if(r.ok||r.status===422)return true;
+  lastErr=r.status===401?'токен неверный':r.status===403?'у токена нет прав':r.status===404?'репозиторий не найден':'ошибка GitHub '+r.status;
+  return false;
+ }catch(e){lastErr='нет связи, повторю позже';return false}
+ finally{clearTimeout(tm)}
+}
+async function flush(){
+ if(flushing)return;
+ const c=cfgGet();
+ if(!c.token||!c.owner||!c.repo||!navigator.onLine){pendingStatus();return}
+ flushing=true;lastErr='';
+ try{
+  for(const it of obGet().filter(x=>!x.sent)){
+   if(!(await sendOne(c,it)))break;
+   obSet(obGet().map(x=>x.id===it.id?{...x,sent:1}:x));
+  }
+ }finally{flushing=false}
+ const t=today();
+ obSet(obGet().filter(x=>!x.sent||x.d===t).slice(-200));
+ drawRecent();
+ const n=obGet().filter(x=>!x.sent).length;
+ if(!n)setStatus('Всё отправлено ✓');else pendingStatus();
 }
 $('#cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selected=b.dataset.cat;drawCats()});
 $('#borrowToggle').addEventListener('click',()=>{borrow=!borrow;$('#borrowToggle').classList.toggle('on',borrow);$('#borrowToggle').setAttribute('aria-pressed',String(borrow));$('#debtWrap').classList.toggle('show',borrow);if(borrow)drawDebtOptions()});
 $('#debtOptions').addEventListener('click',e=>{const b=e.target.closest('[data-debt]');if(!b)return;selectedDebt=b.dataset.debt;drawDebtOptions()});
-$('#save').addEventListener('click',async()=>{
- const amount=num($('#amount').value);if(amount<=0){setStatus('Введи сумму больше нуля',true);$('#amount').focus();return}
- const s=getData();if(!s){setStatus('Не найдены локальные данные Трекера. Сначала открой основной сайт на этом устройстве.',true);return}
+function save(){
+ const amount=num($('#amount').value);
+ if(amount<=0){setStatus('Введи сумму больше нуля',true);$('#amount').focus();return}
  if(borrow&&!selectedDebt){setStatus('Выбери источник долга',true);return}
- const expense={id:'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),d:today(),c:selected,n:$('#comment').value.trim(),a:amount};
- $('#save').disabled=true;$('#save').textContent='Сохраняю…';setStatus('Отправляю расход в GitHub…');
- const result=await syncToGitHub(expense,borrow?selectedDebt:'');
- $('#save').disabled=false;$('#save').textContent='Сохранить расход';
- if(!result.ok){setStatus(result.message,true);return}
- $('#amount').value='';$('#comment').value='';$('#amount').focus();borrow=false;selectedDebt='';$('#borrowToggle').classList.remove('on');$('#borrowToggle').setAttribute('aria-pressed','false');$('#debtWrap').classList.remove('show');drawRecent();
- $('#dayLabel').textContent='Расход добавлен · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
- setStatus(result.message);
-});
-$('#amount').addEventListener('keydown',e=>{if(e.key==='Enter')$('#save').click()});
+ const e={kind:'exp',id:'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),d:today(),a:amount,c:selected,n:$('#comment').value.trim(),ts:Date.now()};
+ if(borrow&&selectedDebt)e.src=selectedDebt;
+ const a=obGet();a.push(e);obSet(a);
+ $('#amount').value='';$('#comment').value='';borrow=false;selectedDebt='';
+ $('#borrowToggle').classList.remove('on');$('#borrowToggle').setAttribute('aria-pressed','false');$('#debtWrap').classList.remove('show');
+ drawRecent();
+ $('#dayLabel').textContent='Сохранено · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+ pendingStatus('Сохранено ✓');
+ $('#amount').focus();
+ flush();
+}
+$('#save').addEventListener('click',save);
+$('#amount').addEventListener('keydown',e=>{if(e.key==='Enter')save()});
+addEventListener('online',()=>setTimeout(flush,800));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(flush,500)});
+addEventListener('pagehide',()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('push-sw.js',{updateViaCache:'none'}).catch(()=>{});
 drawCats();drawRecent();
-if(!getData())setStatus('Сначала открой основной Трекер на этом устройстве',true);else{let c={};try{c=JSON.parse(localStorage.getItem(SYNC)||'{}')}catch(e){}if(!c.token)setStatus('Подключи GitHub в основном Трекере, чтобы сохранять расходы в облако',true);}
+if(!getData()&&!cfgGet().token)setStatus('Один раз открой основной Трекер с интернетом: нужна связь с GitHub',true);
+else pendingStatus();
+setTimeout(flush,600);
 })();
 </script>
 </body></html>
