@@ -691,7 +691,7 @@ exp:`<div class="card"><div class="h">Траты месяца</div>${mo?`<div cl
 books:`<div class="card"><div class="h">Книги</div>${rd?`<b>${E(rd.t)}</b><div class="sub">${E(rd.a)} · ${rd.pg||0}${rd.pt?' из '+rd.pt:''} стр.</div>${rd.pt?bar2((rd.pg||0)/rd.pt*100)+'<div class="sub" style="margin-top:6px">'+Math.round((rd.pg||0)/rd.pt*100)+'%'+bEta(rd)+'</div>':''}`:'<div class="sub">Сейчас ничего не читаешь</div>'}${nq?`<div class="sub" style="margin-top:12px">Следующая по очереди</div><b>${E(nq.t)}</b><div class="sub">${E(nq.a)}</div>`:''}</div>`,
 recall:recall()};
 const wrap=(k,h)=>h.replace(/^<div class="([^"]*)"/,(x,cl)=>`<div class="${cl} hb-${k}"`);
-return [`Главная <span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span>`,`<div class="tool"><button class="b" data-a="cfgopen">Настроить главную</button> <button class="b" data-a="logopen">Журнал изменений</button></div><div class="hg">${c.order.filter(k=>!c.hide[k]&&B[k]).map(k=>wrap(k,B[k])).join('')}</div>`]}
+return [`Главная <span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span>`,`<div class="tool"><button class="b" data-a="cfgopen">Настроить главную</button> <button class="b" data-a="logopen" style="margin:6px 0 6px 10px">Журнал изменений</button></div><div class="hg">${c.order.filter(k=>!c.hide[k]&&B[k]).map(k=>wrap(k,B[k])).join('')}</div>`]}
 
 /* ===== Вишлист ===== */
 function navFix(as,sl){as.scrollLeft=sl;const on=$('#nav .on');if(!on||as.scrollWidth<=as.clientWidth)return;const a=as.getBoundingClientRect(),b=on.getBoundingClientRect();if(b.left<a.left+10)as.scrollLeft+=b.left-a.left-10;else if(b.right>a.right-10)as.scrollLeft+=b.right-a.right+10}
