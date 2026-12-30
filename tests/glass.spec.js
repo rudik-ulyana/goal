@@ -31,7 +31,7 @@ test('expense form, debt link, persistence and two-step delete', async ({page}) 
   await page.locator('#nav [role=radio]').filter({hasText:'Финансы'}).click()
   await page.locator('#sections [role=radio]').filter({hasText:'Траты'}).click()
   await page.locator('[data-a=add]').click()
-  const modal = page.locator('.md')
+  const modal = page.getByRole('dialog',{name:'Новая трата'})
   await modal.locator('[name=a]').fill('123,50')
   await modal.locator('[name=n]').fill('Проверка формы')
   await modal.locator('[data-a=catf]').click()
@@ -86,7 +86,7 @@ test('compact layout keeps every section reachable', async ({page}) => {
 
 test('a repeating task still saves the selected weekday', async ({page}) => {
   await page.locator('[data-q=task]').click()
-  const modal = page.locator('.md')
+  const modal = page.getByRole('dialog',{name:'Новая задача'})
   await modal.locator('[name=x]').fill('Проверить задачи')
   await modal.locator('[data-o=rep]').click()
   await page.locator('.cal [data-v=w]').click()
