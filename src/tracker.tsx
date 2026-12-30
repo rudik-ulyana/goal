@@ -33,6 +33,14 @@ function Label({ source }: { source: HTMLButtonElement }) {
   return <span ref={ref} className="action-label" />
 }
 
+const toolbarPaths: Record<string, string> = {
+  quickopen: 'M20 8H5a2 2 0 0 1 0-4h12v4M3 6v12a2 2 0 0 0 2 2h15V8m-8 3v6m-3-3h6',
+  syncset: 'M20 4v6h-6M4 20v-6h6M4.6 9a8 8 0 0 1 14.8-1L20 10M4 14l.6 2a8 8 0 0 0 14.8-1',
+  pushset: 'M18 9a6 6 0 0 0-12 0c0 5-3 6-3 8h18c0-2-3-3-3-8M10 20a2.4 2.4 0 0 0 4 0',
+  exp: 'M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
+  imp: 'M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
+}
+
 function Action({ source }: { source: HTMLButtonElement }) {
   const classes = source.classList
   const { a, n } = source.dataset
@@ -49,12 +57,18 @@ function Action({ source }: { source: HTMLButtonElement }) {
       : n ? (n === '-1' ? 'Назад' : 'Вперёд') : classes.contains('fxx') ? 'Удалить' : 'Закрыть')
   }
   if (source.matches('.cat,.debt-option')) attrs['aria-pressed'] = String(primary)
+  const path = a && toolbarPaths[a]
+  if (path) {
+    attrs['aria-label'] = source.textContent!.replace(/^＋ /, '')
+    attrs.title ??= attrs['aria-label']
+  }
   const label = <Label source={source} />
   return (
     <GlassButton {...attrs} disabled={source.disabled} material="tinted"
       size={large ? 'lg' : compact ? 'sm' : 'md'}
       className={[
         'action',
+        path ? 'toolbar-action' : '',
         primary ? 'bg-[#b6e635] text-neutral-950' : 'bg-[var(--in)] text-[var(--ink)]',
         icon ? 'w-8 !px-0' : compact ? '!px-3' : '!px-4',
         full ? 'w-full' : '',
@@ -67,6 +81,10 @@ function Action({ source }: { source: HTMLButtonElement }) {
       ].join(' ')}
       style={{margin: source.style.margin, display: source.style.display === 'none' ? 'none' : undefined}}
       icon={icon ? label : undefined}>
+      {path && <svg className="toolbar-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={path} />
+      </svg>}
       {icon ? null : label}
     </GlassButton>
   )
@@ -110,8 +128,8 @@ function Tabs({ label, options, value, select, navigation }: TabsProps) {
   }, [value, vertical])
   return <div ref={ref} className="tab-scroll">
     <GlassTabs aria-label={label} value={value} onValueChange={select}
-      size={narrow ? 'sm' : 'md'} orientation={vertical ? 'vertical' : 'horizontal'}
-      className={vertical ? 'w-full' : '!touch-auto'}
+      size={vertical ? 'lg' : narrow ? 'sm' : 'md'} orientation={vertical ? 'vertical' : 'horizontal'}
+      className={vertical ? 'w-full' : navigation ? '!touch-pan-x' : '!touch-auto'}
       highlightClassName="bg-[#b6e635] dark:bg-[#40551a]"
       options={options.map(([value, name, path, count]) => ({
         value,
