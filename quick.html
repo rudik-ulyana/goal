@@ -31,7 +31,6 @@ input::placeholder{color:var(--dim)}input[type=number]{appearance:textfield}inpu
 <script>
 try{const t=localStorage.getItem('uo-theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light'}catch(e){}
 </script>
-<link rel="stylesheet" href="./assets/glass/tracker.css?v=3">
 </head>
 <body>
 <main>
@@ -50,13 +49,12 @@ try{const t=localStorage.getItem('uo-theme');document.documentElement.dataset.th
   <label for="comment">Комментарий · необязательно</label>
   <input class="note" id="comment" type="text" maxlength="100" placeholder="Например, обед">
   <div style="margin-top:14px"><button type="button" class="borrow-toggle" id="borrowToggle" aria-pressed="false">В долг</button><div class="debt-wrap" id="debtWrap"><label>Источник долга</label><div class="debt-options" id="debtOptions"></div><div class="debt-hint" id="debtHint"></div></div></div>
-  <tracker-action><button class="save" id="save">Сохранить расход</button></tracker-action>
+  <button class="save" id="save">Сохранить расход</button>
   <div class="status" id="status" aria-live="polite"></div>
  </section>
  <div class="todayhead">Последние расходы сегодня</div>
  <section class="card recent" id="recent"></section>
 </main>
-<script src="./assets/glass/tracker.js?v=3"></script>
 <script>
 (()=>{
 const KEY='lc-data',SYNC='lc-sync',OB='lc-outbox';
@@ -74,11 +72,11 @@ function cfgGet(){try{return JSON.parse(localStorage.getItem(SYNC)||'{}')||{}}ca
 function obGet(){try{const a=JSON.parse(localStorage.getItem(OB)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function obSet(a){try{localStorage.setItem(OB,JSON.stringify(a))}catch(e){}}
 function drawCats(){
- $('#cats').innerHTML=categories.map((c,i)=>`<tracker-action><button type="button" class="cat ${c===selected?'on':''}" data-cat="${safe(c)}"><i style="background:${colors[i]}"></i>${safe(c)}</button></tracker-action>`).join('');
+ $('#cats').innerHTML=categories.map((c,i)=>`<button type="button" class="cat ${c===selected?'on':''}" data-cat="${safe(c)}"><i style="background:${colors[i]}"></i>${safe(c)}</button>`).join('');
 }
 function drawDebtOptions(){
  const s=getData(),sources=(s?.dbt?.src||[]).filter(x=>!x.ar);
- $('#debtOptions').innerHTML=sources.map(x=>`<tracker-action><button type="button" class="debt-option ${x.id===selectedDebt?'on':''}" data-debt="${safe(x.id)}">${safe(x.n||'Источник долга')}</button></tracker-action>`).join('');
+ $('#debtOptions').innerHTML=sources.map(x=>`<button type="button" class="debt-option ${x.id===selectedDebt?'on':''}" data-debt="${safe(x.id)}">${safe(x.n||'Источник долга')}</button>`).join('');
  $('#debtHint').textContent=sources.length?'Выбери источник, с которого оплачена трата':'Нет активных источников долга. Открой основной Трекер один раз с интернетом.';
  if(!sources.some(x=>x.id===selectedDebt))selectedDebt='';
 }
@@ -130,12 +128,7 @@ async function flush(){
  if(!n)setStatus('Всё отправлено ✓');else pendingStatus();
 }
 $('#cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selected=b.dataset.cat;drawCats()});
-const borrowButton=$('#borrowToggle');
-function setBorrow(on){
- borrow=on;borrowButton.classList.toggle('on',borrow);borrowButton.setAttribute('aria-pressed',String(borrow));$('#debtWrap').classList.toggle('show',borrow);if(borrow)drawDebtOptions()
-}
-const updateBorrow=window.TrackerGlass?.toggle(borrowButton,'В долг',false,setBorrow);
-if(!updateBorrow)borrowButton.addEventListener('click',()=>setBorrow(!borrow));
+$('#borrowToggle').addEventListener('click',()=>{borrow=!borrow;$('#borrowToggle').classList.toggle('on',borrow);$('#borrowToggle').setAttribute('aria-pressed',String(borrow));$('#debtWrap').classList.toggle('show',borrow);if(borrow)drawDebtOptions()});
 $('#debtOptions').addEventListener('click',e=>{const b=e.target.closest('[data-debt]');if(!b)return;selectedDebt=b.dataset.debt;drawDebtOptions()});
 function save(){
  const amount=num($('#amount').value);
@@ -145,7 +138,7 @@ function save(){
  if(borrow&&selectedDebt)e.src=selectedDebt;
  const a=obGet();a.push(e);obSet(a);
  $('#amount').value='';$('#comment').value='';borrow=false;selectedDebt='';
- setBorrow(false);updateBorrow?.(false);
+ $('#borrowToggle').classList.remove('on');$('#borrowToggle').setAttribute('aria-pressed','false');$('#debtWrap').classList.remove('show');
  drawRecent();
  $('#dayLabel').textContent='Сохранено · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
  pendingStatus('Сохранено ✓');
