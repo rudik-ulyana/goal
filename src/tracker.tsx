@@ -126,7 +126,26 @@ function Tabs({ label, options, value, select, navigation }: TabsProps) {
     if (selected.left < box.left) row.scrollLeft += selected.left - box.left - 8
     if (selected.right > box.right) row.scrollLeft += selected.right - box.right + 8
   }, [value, vertical])
-  return <div ref={ref} className="tab-scroll">
+  // GlassLens normally converts a drag into a click on the nearest option.
+  // Leave native scrolling and taps to the browser on the mobile section strip.
+  const gesture = useRef({ x: 0, y: 0, moved: false })
+  const tapOnly = navigation && narrow
+  return <div ref={ref} className="tab-scroll"
+    onPointerDownCapture={tapOnly ? event => {
+      event.stopPropagation()
+      gesture.current = { x: event.clientX, y: event.clientY, moved: false }
+    } : undefined}
+    onPointerMoveCapture={tapOnly ? event => {
+      const start = gesture.current
+      if (event.buttons && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 7) start.moved = true
+    } : undefined}
+    onPointerCancelCapture={tapOnly ? () => { gesture.current.moved = true } : undefined}
+    onClickCapture={tapOnly ? event => {
+      if (event.detail && gesture.current.moved) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    } : undefined}>
     <GlassTabs aria-label={label} value={value} onValueChange={select}
       size={vertical ? 'lg' : narrow ? 'sm' : 'md'} orientation={vertical ? 'vertical' : 'horizontal'}
       className={vertical ? 'w-full' : navigation ? '!touch-pan-x' : '!touch-auto'}
