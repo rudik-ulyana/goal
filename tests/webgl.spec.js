@@ -20,3 +20,16 @@ test('renders real glass layers and opens a form', async ({page}) => {
   await page.locator('#no').click()
   await expect(page.locator('.md')).toHaveCount(0)
 })
+
+test('dragging the active glass lens cannot navigate on a phone', async ({page}) => {
+  const menu = page.locator('#nav')
+  await expect(page.locator('[data-a=quickopen]')).toHaveAttribute('data-glass-ready', '', {timeout:15000})
+  const home = menu.getByRole('radio').first()
+  const box = await home.boundingBox()
+  await page.mouse.move(box.x + 25, box.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 230, box.y + 12, {steps: 6})
+  await page.mouse.up()
+  await expect(home).toBeChecked()
+  await expect(page.locator('#h')).toContainText('Главная')
+})

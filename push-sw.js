@@ -1,7 +1,7 @@
 /* Service Worker Tracker: push-уведомления + офлайн-кэш только для quick.html. */
-const QC = 'tracker-quick-v2';
+const QC = 'tracker-quick-v3';
 const QURL = new URL('quick.html', self.registration.scope).href;
-const quickAssets = ['assets/glass/tracker.js', 'assets/glass/tracker.css']
+const quickAssets = ['assets/glass/tracker.js?v=3', 'assets/glass/tracker.css?v=3']
   .map(path => new URL(path, self.registration.scope).href);
 self.addEventListener('install', e => {
   e.waitUntil(
