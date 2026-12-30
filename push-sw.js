@@ -1,9 +1,11 @@
 /* Service Worker Tracker: push-уведомления + офлайн-кэш только для quick.html. */
-const QC = 'tracker-quick-v1';
+const QC = 'tracker-quick-v2';
 const QURL = new URL('quick.html', self.registration.scope).href;
+const quickAssets = ['assets/glass/tracker.js', 'assets/glass/tracker.css']
+  .map(path => new URL(path, self.registration.scope).href);
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(QC).then(c => c.add(new Request(QURL, { cache: 'reload' }))).catch(() => {})
+    caches.open(QC).then(c => c.addAll([QURL, ...quickAssets].map(url => new Request(url, { cache: 'reload' })))).catch(() => {})
       .then(() => self.skipWaiting())
   );
 });
@@ -17,7 +19,21 @@ self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
-  if (u.origin !== self.location.origin || !/\/quick\.html$/.test(u.pathname)) return;
+  if (u.origin !== self.location.origin) return;
+  if (quickAssets.includes(u.href)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(QC);
+      try {
+        const response = await fetch(r);
+        if (response.ok && !response.redirected) await cache.put(r, response.clone()).catch(() => {});
+        return response;
+      } catch {
+        return (await cache.match(r)) || Response.error();
+      }
+    })());
+    return;
+  }
+  if (!/\/quick\.html$/.test(u.pathname)) return;
   e.respondWith((async () => {
     const c = await caches.open(QC);
     const hit = await c.match(QURL, { ignoreSearch: true });
